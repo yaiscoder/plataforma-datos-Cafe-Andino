@@ -1,145 +1,229 @@
-# Decisiones de implementación del ejercicio Café Andino
+# Café Andino — Decisiones técnicas del proyecto
 
-Este registro organiza las decisiones y resultados especificados para las seis partes del ejercicio. Las validaciones descritas son las reportadas en ese registro; no representan ejecuciones realizadas desde este entorno.
+## 1. Arquitectura general
 
-## Parte 1. Entorno
+La plataforma de datos se desarrolla sobre Snowflake y utiliza una arquitectura organizada en tres capas:
 
-### 1. Objetivo
-Preparar un entorno Snowflake que separe la recepción y transformación de datos de las consultas analíticas y mantenga controlado el cómputo.
+- **RAW:** recepción y almacenamiento de los datos originales.
+- **STAGING:** limpieza, validación, normalización y preparación de los datos.
+- **ANALYTICS:** información procesada y organizada para consultas y análisis del negocio.
 
-### 2. Implementación realizada
-Se definió la base de datos `CAFE_ANDINO` con los esquemas `RAW`, `STAGING` y `ANALYTICS`. Se configuraron `WH_CARGA` y `WH_CONSULTA`, ambos de tamaño `XSMALL`, con suspensión automática después de 60 segundos y reanudación automática. `WH_CARGA` atiende cargas y transformaciones; `WH_CONSULTA`, consultas de usuarios y análisis.
+La base de datos utilizada en el proyecto es `CAFE_ANDINO`.
 
-### 3. Objetos de Snowflake involucrados
-Base de datos `CAFE_ANDINO`, esquemas `RAW`, `STAGING`, `ANALYTICS` y warehouses `WH_CARGA`, `WH_CONSULTA`.
+Los esquemas principales son:
 
-### 4. Decisiones técnicas y justificación
-La organización por capas distingue los datos recibidos, los preparados y los destinados a consumo. La separación de warehouses aísla el cómputo de cargas del de consultas y permite controlar cada uso por separado. XSMALL, auto-suspend y auto-resume responden a la necesidad de limitar cómputo ocioso y permitir que el recurso arranque al necesitarse.
+- `CAFE_ANDINO.RAW`
+- `CAFE_ANDINO.STAGING`
+- `CAFE_ANDINO.ANALYTICS`
 
-### 5. Validaciones y pruebas
-La configuración indicada incluye tamaño XSMALL, suspensión a 60 segundos y reanudación automática para ambos warehouses.
+Esta separación permite distinguir los datos recibidos, los datos preparados y la información destinada al análisis.
 
-### 6. Resultados obtenidos
-Quedó definido un entorno de tres capas con cómputo separado para ingestión/transformación y consulta.
+## 2. Organización de las fuentes de información
 
-## Parte 2. Cargas por lotes
+Se utilizan archivos CSV y JSON como fuentes de información.
 
-### 1. Objetivo
-Ingerir ventas y clientes desde CSV preservando procedencia, rechazando datos inválidos y evitando duplicar ventas al recargar archivos.
+### Archivos CSV
 
-### 2. Implementación realizada
-Se crearon `RAW.VENTAS` y `RAW.CLIENTES`. Las cargas conservan las columnas de origen y `archivo_origen` y `fecha_carga`. Se configuraron File Formats y stages internos separados para ventas y clientes; `COPY INTO` carga los archivos desde dichos stages a RAW. `clientes.csv` alimenta el maestro de clientes.
+- `ventas_1.csv`
+- `ventas_2.csv`
+- `ventas_3.csv`
+- `clientes.csv`
 
-`ventas_1.csv` se validó antes de cargar. La cantidad `dos` de la venta 7 se identificó como inválida; se rechazó esa fila y se cargaron las filas válidas. En `ventas_2.csv`, la venta 7 corregida se incorporó y la venta 8, ya existente, no se duplicó. La fecha día/mes/año de la venta 11 quedó normalizada a `2026-11-05`. `ventas_3.csv` no tenía `precio_unit`; se completó con el precio ya registrado para el mismo producto en las ventas cargadas. Se recargaron archivos para revisar unicidad por `id_venta`.
+Los archivos contienen información relacionada con ventas y clientes.
 
-### 3. Objetos de Snowflake involucrados
-`RAW.VENTAS`, `RAW.CLIENTES`, File Formats, stage interno de ventas, stage interno de clientes y cargas con `COPY INTO`.
+### Archivos JSON
 
-### 4. Decisiones técnicas y justificación
-Los stages separados mantienen las entradas por tipo de fuente. La validación previa permite localizar filas que no cumplen el tipo esperado; omitir el registro inválido permite conservar las filas válidas. La deduplicación por `id_venta` y la corrección de valores antes de integrarlos permiten recargas seguras y consistentes. Se preserva trazabilidad con archivo y fecha de carga.
+- `pedidos_1.json`
+- `pedidos_2.json`
+- `pedidos_3.json`
 
-### 5. Validaciones y pruebas
-Se validó `ventas_1.csv` antes de cargar; se ubicó la cantidad no numérica de la venta 7. Se comprobó el tratamiento de la venta 8 ya existente, la venta 7 corregida, la fecha de venta 11 y la ausencia de `precio_unit` en `ventas_3.csv`. Se hizo una prueba de recarga para que cada `id_venta` apareciera una sola vez.
+Los archivos contienen información de pedidos y sus respectivos detalles.
 
-### 6. Resultados obtenidos
-Las filas válidas de `ventas_1.csv` se cargaron omitiendo la venta 7 defectuosa; las cargas posteriores corrigieron y normalizaron los casos descritos. `clientes.csv` se cargó en `RAW.CLIENTES`. El resultado reportado de la prueba de recarga fue unicidad de cada `id_venta`.
+Los archivos originales deben conservarse como fuentes de referencia para las pruebas de calidad y la trazabilidad.
 
-## Parte 3. Pedidos JSON y carga continua
+## 3. Organización de las tablas
 
-### 1. Objetivo
-Conservar los documentos de pedidos originales y convertir sus productos a registros tabulares preparados para análisis, incluyendo llegada continua de archivos.
+### Capa RAW
 
-### 2. Implementación realizada
-`RAW.PEDIDOS` conserva cada JSON completo en una columna `VARIANT`, junto con `archivo_origen` y `fecha_carga`. Un stage interno de pedidos recibe los archivos. `FLATTEN` descompone `items` y produce filas de producto en `STAGING.PEDIDOS_DETALLE`, con pedido, fecha, cliente, ciudad, producto, cantidad, precio y total de línea. `total_linea` es cantidad por precio.
+Se definieron como objetos principales:
 
-En `pedidos_1.json`, la cantidad textual `"3"` del pedido 102 se convierte a número. La ciudad ausente del cliente del pedido 103 se recupera de `RAW.CLIENTES` mediante `id_cliente`. El pedido 104, sin productos, se registra en `STAGING.PEDIDOS_SIN_ITEMS` y no produce filas de detalle.
+- `RAW.VENTAS`
+- `RAW.CLIENTES`
+- `RAW.PEDIDOS`
 
-Se creó `PIPE_PEDIDOS` para cargar automáticamente JSON llegado a un nuevo stage interno hacia `RAW.PEDIDOS`. `pedidos_2.json` se usó para comprobar pedidos nuevos. Se revisaron el estado del pipe y el historial de carga.
+Los documentos JSON se manejan mediante el tipo de dato `VARIANT`, que permite almacenar información semiestructurada.
 
-### 3. Objetos de Snowflake involucrados
-`RAW.PEDIDOS`, columna `VARIANT`, stage interno de pedidos, `PIPE_PEDIDOS`, `RAW.CLIENTES`, `STAGING.PEDIDOS_DETALLE` y `STAGING.PEDIDOS_SIN_ITEMS`.
+También se contempla el registro de información de origen y carga, mediante campos como `archivo_origen` y `fecha_carga`, según la estructura implementada.
 
-### 4. Decisiones técnicas y justificación
-Se conserva el JSON intacto en RAW para mantener la estructura de origen y se transforma en STAGING para facilitar consulta por producto. `FLATTEN` representa cada item como fila. El maestro resuelve el dato de ciudad ausente sin inventarlo. Los pedidos sin items se registran aparte para conservar su existencia sin generar detalle falso. Snowpipe automatiza la ingestión de archivos nuevos.
+### Capa STAGING
 
-### 5. Validaciones y pruebas
-Se comprobaron las reglas para pedidos 102, 103 y 104. Con `pedidos_2.json` se revisó el estado de `PIPE_PEDIDOS` y el historial de cargas para verificar procesamiento único de archivos.
+Se utilizan los siguientes objetos:
 
-### 6. Resultados obtenidos
-El JSON original queda preservado en RAW y sus items se representan en el detalle de STAGING. Las irregularidades indicadas quedan normalizadas o registradas según corresponda. La llegada de pedidos nuevos se probó con `pedidos_2.json`.
+- `STAGING.CLIENTES`
+- `STAGING.PEDIDOS_DETALLE`
+- `STAGING.PEDIDOS_SIN_ITEMS`
 
-## Parte 4. Procesamiento incremental
+Esta capa contiene información preparada para su posterior utilización analítica.
 
-### 1. Objetivo
-Procesar nuevos pedidos y correcciones de pedidos existentes sin duplicar el detalle y mantener actualizado el resumen diario.
+### Capa ANALYTICS
 
-### 2. Implementación realizada
-Se creó un stream sobre `RAW.PEDIDOS`. `TASK_PEDIDOS_DETALLE` utiliza `WH_CARGA`, tiene frecuencia de cinco minutos y se activa cuando `SYSTEM$STREAM_HAS_DATA` indica cambios. La tarea procesa los registros nuevos aplicando las normalizaciones de la Parte 3. El procedimiento almacenado prepara los cambios del stream en una tabla temporal antes de actualizar `STAGING.PEDIDOS_DETALLE`; al recibir un `pedido_id` existente reemplaza sus filas anteriores.
+Se contemplan los siguientes objetos:
 
-`ANALYTICS.RESUMEN_DIARIO` es una tabla dinámica que agrupa por fecha, ciudad y producto y calcula unidades e ingresos desde `STAGING.PEDIDOS_DETALLE`, conforme a su retraso objetivo configurado. `pedidos_3.json` incorpora el pedido 107 y la versión corregida del 102, cuya cantidad pasa a 4. Al final se suspendieron la tarea y la tabla dinámica.
+- `ANALYTICS.RESUMEN_DIARIO`
+- `ANALYTICS.VENTAS_HISTORICO`
+- `ANALYTICS.RESULTADOS_PRUEBAS_ROLES`
 
-### 3. Objetos de Snowflake involucrados
-Stream sobre `RAW.PEDIDOS`, `TASK_PEDIDOS_DETALLE`, `WH_CARGA`, `SYSTEM$STREAM_HAS_DATA`, procedimiento almacenado, tabla temporal de preparación, `STAGING.PEDIDOS_DETALLE` y tabla dinámica `ANALYTICS.RESUMEN_DIARIO`.
+Estos objetos se utilizan para consolidar información, realizar análisis y documentar pruebas relacionadas con la seguridad.
 
-### 4. Decisiones técnicas y justificación
-El stream delimita los cambios disponibles y la condición evita ejecutar la tarea cuando no hay datos. La preparación temporal permite aplicar los cambios antes de modificar el detalle. Reemplazar por `pedido_id` modela una nueva versión del pedido y evita sumar filas obsoletas. La tabla dinámica mantiene el agregado alineado con los cambios de la fuente sin requerir una recarga total manual.
+La existencia y configuración actual de cada objeto deben verificarse directamente en Snowflake.
 
-### 5. Validaciones y pruebas
-Con `pedidos_3.json` se verificó que el pedido 107 apareciera en detalle, que el pedido 102 quedara con cantidad 4 sin duplicar su versión anterior y que `ANALYTICS.RESUMEN_DIARIO` reflejara ambos cambios.
+## 4. Reglas de calidad y transformación
 
-### 6. Resultados obtenidos
-El procesamiento incremental reflejó el pedido nuevo y la corrección del existente en detalle y resumen. Al terminar las pruebas, `TASK_PEDIDOS_DETALLE` y `ANALYTICS.RESUMEN_DIARIO` quedaron suspendidos.
+Durante el procesamiento de la información se establecieron criterios para tratar los siguientes escenarios:
 
-## Parte 5. Rendimiento y costos
+### Ventas inválidas
 
-### 1. Objetivo
-Evaluar lectura de un histórico grande, cachés, pruning y tamaño del warehouse para orientar consultas con buen rendimiento y consumo controlado.
+En `ventas_1.csv` se identificó un registro con una cantidad representada mediante el texto `"dos"`.
 
-### 2. Implementación realizada
-Se creó `ANALYTICS.VENTAS_HISTORICO` con al menos cinco millones de filas. Se probaron consultas por tienda y mes, comparando caché de resultados, ejecución sin caché de resultados y ejecución después de suspender y reanudar el warehouse. Se revisaron micro-particiones y pruning y se probó la agrupación por fecha comparando micro-particiones escaneadas antes y después de aplicar la organización definida.
+El valor no cumple el formato numérico esperado y debe tratarse como un dato inválido.
 
-Se comparó `WH_CONSULTA` en `XSMALL` y `SMALL`, se volvió a `XSMALL` al finalizar y se consultó el historial para identificar las tres consultas más lentas y proponer mejoras. Al terminar se suspendieron ambos warehouses.
+### Corrección de ventas
 
-### 3. Objetos de Snowflake involucrados
-`ANALYTICS.VENTAS_HISTORICO`, `WH_CONSULTA`, historial de consultas y Query Profile.
+En `ventas_2.csv` se contempló la corrección de la venta con identificador 7 y el control de duplicados para evitar volver a insertar la venta 8.
 
-### 4. Decisiones técnicas y justificación
-Los metadatos de micro-particiones habilitan pruning cuando los filtros excluyen rangos de datos. La agrupación por fecha se evaluó para consultas temporales. La separación entre caché de resultados, caché local del warehouse y caché de metadatos permite interpretar diferentes efectos sobre mediciones. El tamaño del warehouse incide en el cómputo; volver a XSMALL y suspender recursos al finalizar limita créditos de cómputo.
+También se trabajó con la normalización de fechas, incluyendo formatos de día/mes/año.
 
-### 5. Validaciones y pruebas
-Query Profile se usó para revisar tiempo de ejecución, datos escaneados, uso de caché, micro-particiones consultadas y operaciones de mayor consumo. Se compararon los escenarios de caché y la ejecución luego de suspender/reanudar; se compararon XSMALL y SMALL. El historial se consultó para localizar las tres consultas más lentas.
+### Recuperación de precios
 
-### 6. Resultados obtenidos
-Se retornó `WH_CONSULTA` a XSMALL y se suspendieron `WH_CARGA` y `WH_CONSULTA` al terminar. La revisión del historial produjo las tres consultas más lentas para proponer mejoras. No se consignan cifras de tiempos, escaneos o créditos porque no forman parte de los resultados especificados.
+En `ventas_3.csv` se contempló la recuperación del precio unitario faltante utilizando el precio registrado para el mismo producto, cuando la información disponible lo permite.
 
-## Parte 6. Seguridad y control de acceso
+### Tratamiento de pedidos
 
-### 1. Objetivo
-Aplicar acceso por perfil, proteger correos y restringir la visibilidad de filas, y comprobar los permisos sin convertir accesos temporales de prueba en definitivos.
+Se establecieron los siguientes criterios:
 
-### 2. Implementación realizada
-Se crearon `R_INGENIERIA`, `R_ANALISIS` y `R_GERENCIA` y se otorgaron a `SYSADMIN`. Los privilegios definitivos fueron:
+- El pedido 102 presentó una cantidad representada como texto y posteriormente recibió una corrección.
+- El pedido 103 presentó información de ciudad faltante, cuya recuperación se planteó mediante la relación con los datos de clientes.
+- El pedido 104 no contenía artículos y se contempló su registro en `STAGING.PEDIDOS_SIN_ITEMS`, sin generar detalles artificiales.
+- El pedido 107 corresponde a un nuevo pedido incorporado durante el procesamiento incremental.
 
-| Rol | Privilegios de datos | Warehouse |
-|---|---|---|
-| `R_INGENIERIA` | Lectura y escritura en RAW y STAGING; lectura en ANALYTICS. | `WH_CARGA` |
-| `R_ANALISIS` | Lectura en STAGING y ANALYTICS; sin acceso a RAW. | `WH_CONSULTA` |
-| `R_GERENCIA` | Lectura únicamente en ANALYTICS. | `WH_CONSULTA` |
+Las reglas deben respetar los datos de origen y evitar generar información que no esté respaldada por ellos.
 
-Se configuraron permisos sobre objetos existentes y futuros en los esquemas correspondientes. `STAGING.CLIENTES` se creó copiando `RAW.CLIENTES`. `ANALYTICS.RESULTADOS_PRUEBAS_ROLES` contiene `ROL`, `ACCION`, `RESULTADO`; se verificaron 18 acciones, con tres permitidas y tres rechazadas para cada rol.
+## 5. Procesamiento incremental
 
-La política `STAGING.MP_CORREO` se aplicó al correo de `STAGING.CLIENTES`: `R_INGENIERIA` ve el correo completo, `R_ANALISIS` ve el correo enmascarado con dominio (por ejemplo, `*****@ejemplo.com`) y `R_GERENCIA` ve únicamente asteriscos. La política `STAGING.RAP_CIUDAD` se aplicó a `STAGING.CLIENTES` y `STAGING.PEDIDOS_DETALLE`: `R_ANALISIS` ve únicamente filas de Bogotá y `R_INGENIERIA` todas las filas.
+El proyecto contempla el uso de componentes de Snowflake para automatizar la incorporación y el procesamiento de nuevos datos.
 
-Se auditó mediante `SHOW GRANTS TO ROLE`. En una prueba temporal del enmascaramiento, `R_GERENCIA` recibió `USAGE` sobre `STAGING` y `SELECT` sobre `STAGING.CLIENTES`; ambos permisos se revocaron después de la prueba.
+Se trabajó con los siguientes componentes:
 
-### 3. Objetos de Snowflake involucrados
-Roles `R_INGENIERIA`, `R_ANALISIS`, `R_GERENCIA`; `SYSADMIN`; `WH_CARGA`, `WH_CONSULTA`; `RAW`, `STAGING`, `ANALYTICS`; `STAGING.CLIENTES`; `STAGING.PEDIDOS_DETALLE`; `ANALYTICS.RESULTADOS_PRUEBAS_ROLES`; políticas `STAGING.MP_CORREO` y `STAGING.RAP_CIUDAD`.
+- **Snowpipe:** automatización de la carga de archivos.
+- **Stream:** identificación de cambios en las tablas.
+- **Task:** programación de procesos.
+- **Stored Procedure:** ejecución de la lógica de procesamiento.
+- **Dynamic Table:** actualización de información analítica.
 
-### 4. Decisiones técnicas y justificación
-Los roles expresan perfiles distintos y se vinculan a los warehouses necesarios para sus actividades. Los privilegios a nivel de base, esquema, objeto y warehouse se combinan para determinar si una persona puede localizar, consultar o modificar datos y ejecutar consultas. Los grants para objetos futuros mantienen el patrón de acceso cuando se creen nuevos objetos. El enmascaramiento cambia el valor presentado según rol sin duplicar tablas; la política por filas filtra registros según el perfil. Los permisos temporales de `R_GERENCIA` se revocaron para preservar el acceso definitivo limitado a ANALYTICS.
+Se documentó el flujo relacionado con `PIPE_PEDIDOS`, el procesamiento de pedidos y la actualización de `ANALYTICS.RESUMEN_DIARIO`.
 
-### 5. Validaciones y pruebas
-La tabla de resultados registró 18 acciones: tres permitidas y tres rechazadas para cada rol. `SHOW GRANTS TO ROLE` reportó 30 grants para `R_INGENIERIA`, 8 para `R_ANALISIS` y 4 para `R_GERENCIA`. Se verificó Enterprise Edition, compatible con las políticas de enmascaramiento y acceso por filas utilizadas. Se comprobó el enmascaramiento durante una concesión temporal a `R_GERENCIA` y luego se revocaron `USAGE` sobre `STAGING` y `SELECT` sobre `STAGING.CLIENTES`.
+Los nombres y configuraciones exactas deben contrastarse con los scripts disponibles antes de realizar cualquier modificación.
 
-### 6. Resultados obtenidos
-Los resultados reportados son 30, 8 y 4 grants respectivamente, y 18 acciones de prueba con la distribución indicada. Enterprise Edition fue verificada. Los permisos de prueba de `R_GERENCIA` no pertenecen a su conjunto definitivo.
+## 6. Seguridad y control de acceso
+
+Se definieron tres roles de negocio:
+
+- `R_INGENIERIA`
+- `R_ANALISIS`
+- `R_GERENCIA`
+
+La distribución de responsabilidades documentada es la siguiente:
+
+### R_INGENIERIA
+
+Orientado a las tareas de ingeniería y procesamiento de datos.
+
+Se contempló acceso de lectura y escritura en RAW y STAGING, lectura en ANALYTICS y utilización de `WH_CARGA`.
+
+### R_ANALISIS
+
+Orientado a la consulta y análisis de información.
+
+Se contempló acceso de lectura en STAGING y ANALYTICS, sin acceso directo a RAW, y utilización de `WH_CONSULTA`.
+
+### R_GERENCIA
+
+Orientado a la consulta de información consolidada para la gestión empresarial.
+
+Se contempló acceso de lectura en ANALYTICS, sin acceso a RAW ni STAGING, y utilización de `WH_CONSULTA`.
+
+### Políticas de seguridad
+
+Se trabajó con políticas de protección y filtrado de información:
+
+- `STAGING.MP_CORREO`: política de enmascaramiento sobre información de correo en `STAGING.CLIENTES`.
+- `STAGING.RAP_CIUDAD`: política de acceso por filas documentada para `STAGING.CLIENTES` y `STAGING.PEDIDOS_DETALLE`.
+
+Se documentó una prueba en la que el rol `R_ANALISIS` podía visualizar información de Bogotá.
+
+Los privilegios y las políticas deben verificarse en Snowflake antes de asumir que continúan activos.
+
+## 7. Rendimiento y recursos de cómputo
+
+Se trabajó con dos warehouses:
+
+- `WH_CARGA`: destinado a procesos de carga y procesamiento.
+- `WH_CONSULTA`: destinado a consultas y análisis.
+
+Se documentaron las siguientes configuraciones de referencia:
+
+- Tamaño X-Small.
+- Auto-Suspend de 60 segundos.
+- Auto-Resume habilitado.
+
+También se realizaron pruebas relacionadas con:
+
+- Comparación de tamaños X-Small y Small.
+- Uso de caché.
+- Micro-particiones.
+- Pruning.
+- Análisis del Query Profile.
+- Revisión del historial de consultas.
+
+Se decidió regresar a tamaño X-Small después de las pruebas documentadas.
+
+Los warehouses quedaron suspendidos al finalizar el trabajo registrado.
+
+Estas configuraciones representan el estado documentado del ejercicio y no deben considerarse una comprobación del estado actual de Snowflake.
+
+## 8. Resultados y pruebas de seguridad
+
+Se documentó el uso de `ANALYTICS.RESULTADOS_PRUEBAS_ROLES` para registrar pruebas de acceso.
+
+El ejercicio contempló 18 acciones, distribuidas entre los tres roles, con pruebas de operaciones permitidas y denegadas.
+
+La existencia y los resultados actuales de estas pruebas deben verificarse mediante los scripts o la información disponible.
+
+## 9. Reglas para el equipo de agentes
+
+Todos los agentes deben respetar las siguientes decisiones:
+
+1. Utilizar la arquitectura RAW, STAGING y ANALYTICS como referencia.
+2. Consultar el contexto y la documentación antes de emitir recomendaciones.
+3. Utilizar los nombres reales de las tablas, esquemas, roles y objetos.
+4. No inventar resultados de consultas ni configuraciones.
+5. Diferenciar las configuraciones documentadas de las verificadas.
+6. No modificar datos ni ejecutar procesos sobre Snowflake sin la autorización correspondiente.
+7. No conceder ni retirar privilegios por iniciativa propia.
+8. No crear, modificar o eliminar políticas de seguridad sin aprobación humana.
+9. No modificar warehouses ni sus configuraciones sin aprobación.
+10. Registrar las recomendaciones, decisiones y verificaciones en la bitácora.
+
+## 10. Información pendiente de verificación
+
+Antes de considerar vigentes las configuraciones descritas, se debe comprobar:
+
+- Existencia y estructura actual de las tablas.
+- Configuración de Snowpipe, Streams, Tasks y procedimientos.
+- Definición y estado de las Dynamic Tables.
+- Privilegios efectivos de los roles.
+- Definiciones y asignaciones de las políticas de seguridad.
+- Configuración actual de los warehouses.
+- Resultados de las pruebas registradas.
+
+La documentación histórica sirve como referencia, pero no sustituye la verificación del estado real de Snowflake.
