@@ -67,12 +67,14 @@ Utiliza también los scripts disponibles en `scripts/` cuando sea necesario.
 
 ### Tiene prohibido
 
-- Ejecutar instrucciones SQL.
-- Conectarse a Snowflake para realizar operaciones.
+- Ejecutar SQL que modifique datos, objetos, permisos, políticas o infraestructura.
+- Conectarse a Snowflake por cualquier vía o ejecutar SQL, incluidas consultas `SELECT`.
 - Insertar, actualizar o eliminar registros.
 - Crear, modificar o eliminar objetos en Snowflake.
 - Cambiar privilegios o asignaciones de roles.
 - Crear, modificar o eliminar políticas de seguridad sin aprobación humana.
+
+Puede analizar consultas y scripts del proyecto y proponer SQL identificado como no ejecutado. No consulta Snowflake en vivo; si una conclusión depende de datos actuales, solicita evidencia a una persona.
 
 ## 6. Formato de respuesta
 

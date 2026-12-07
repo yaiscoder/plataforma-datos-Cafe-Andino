@@ -122,7 +122,7 @@ Los agentes pueden apoyar las actividades de las partes 1 a 6 mediante:
 
 La ejecución de instrucciones SQL y los cambios en Snowflake corresponden a una persona autorizada.
 
-Los agentes no pueden ejecutar SQL ni cambiar privilegios o políticas de seguridad sin aprobación humana.
+Los agentes no se conectan a Snowflake ni ejecutan SQL, incluidas consultas `SELECT`. Pueden revisar scripts y configuraciones documentados y proponer SQL no ejecutado para revisión humana. Los cambios de privilegios o políticas corresponden a una persona autorizada.
 
 ## 5. Consideraciones de revisión
 

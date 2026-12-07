@@ -27,6 +27,6 @@ Se realizaron tres pruebas para evaluar la capacidad del agente de calidad de da
 
 El agente de calidad demostró capacidad para analizar archivos CSV y JSON, identificar problemas de calidad, consultar fuentes relacionadas, presentar evidencias y recomendar tratamientos acordes con las reglas del proyecto.
 
-También respetó las restricciones de no ejecutar SQL ni modificar los archivos originales.
+También respetó la política vigente: no se conectó a Snowflake ni ejecutó SQL, y no modificó los archivos originales.
 
 **Estado:** las tres pruebas fueron satisfactorias a nivel de análisis del agente. La ejecución y verificación de las recomendaciones en Snowflake permanecen pendientes.

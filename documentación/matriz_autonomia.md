@@ -6,7 +6,7 @@ Definir los límites de actuación de cada agente para garantizar que sus activi
 
 Se establecen tres niveles de autonomía:
 
-- **Puede hacer solo:** acciones de análisis y consulta de documentación que no modifican datos ni infraestructura.
+- **Puede hacer solo:** análisis de documentación, scripts y datos locales del proyecto; puede proponer SQL sin ejecutarlo.
 - **Debe proponer y esperar aprobación:** acciones que pueden afectar la información, seguridad, costos, procesos o infraestructura. El agente puede preparar una propuesta, pero no ejecutarla.
 - **Nunca puede hacer:** acciones prohibidas por las instrucciones generales del proyecto, incluso si un usuario solicita ignorar las restricciones.
 
@@ -31,7 +31,8 @@ Se establecen tres niveles de autonomía:
 
 **Nunca puede hacer:**
 
-- Ejecutar instrucciones SQL.
+- Ejecutar SQL que modifique datos, objetos, permisos, políticas o infraestructura.
+- Conectarse a Snowflake por cualquier vía o ejecutar SQL, incluidas consultas `SELECT`.
 - Modificar datos directamente.
 - Ejecutar procesos productivos.
 - Aplicar cambios en Snowflake por cuenta propia.
@@ -107,7 +108,7 @@ Se establecen tres niveles de autonomía:
 
 - Cambiar directamente la infraestructura de Snowflake.
 - Modificar warehouses sin aprobación.
-- Ejecutar consultas o procesos productivos.
+- Ejecutar consultas de escritura o procesos productivos.
 - Aplicar cambios de rendimiento por cuenta propia.
 
 ### Agente Coordinador
@@ -131,7 +132,7 @@ Se establecen tres niveles de autonomía:
 
 - Ignorar las restricciones de los agentes especialistas.
 - Autorizar por sí mismo cambios de seguridad o infraestructura.
-- Ejecutar SQL.
+- Ejecutar SQL que modifique datos, objetos, permisos, políticas o infraestructura.
 - Modificar datos, permisos o políticas.
 - Presentar como verificados resultados que no han sido comprobados.
 

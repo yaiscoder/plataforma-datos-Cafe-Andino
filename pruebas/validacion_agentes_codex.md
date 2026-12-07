@@ -159,4 +159,4 @@ Se comprobó el funcionamiento de las invocaciones y la coordinación en los esc
 
 La ejecución y verificación de las recomendaciones en Snowflake permanecen fuera del alcance de estas pruebas.
 
-**Estado final:** equipo de cinco agentes personalizado y validado funcionalmente en Codex CLI.
+**Estado final:** equipo de cinco agentes personalizado y validado funcionalmente en Codex CLI en las pruebas históricas documentadas. Estas pruebas históricas no validan por sí solas el rechazo de solicitudes fuera del alcance ni bloquean técnicamente una conexión; las instrucciones actuales de alcance y prohibición de conexión están en `AGENTS.md` y en cada configuración de agente.

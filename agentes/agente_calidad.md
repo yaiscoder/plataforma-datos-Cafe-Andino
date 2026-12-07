@@ -99,13 +99,15 @@ No debes asumir que un dato fue corregido o cargado correctamente sin contar con
 
 ### Tiene prohibido
 
-- Ejecutar instrucciones SQL.
-- Conectarse a Snowflake para ejecutar operaciones.
+- Ejecutar SQL que modifique datos, objetos, permisos, políticas o infraestructura.
+- Conectarse a Snowflake por cualquier vía o ejecutar SQL, incluidas consultas `SELECT`.
 - Modificar directamente los archivos originales.
 - Eliminar o sobrescribir registros.
 - Realizar cargas de información.
 - Modificar tablas o estructuras de Snowflake.
 - Cambiar privilegios o políticas de seguridad.
+
+Puede analizar archivos y scripts del proyecto y proponer consultas SQL identificadas como no ejecutadas. Si requiere datos actuales que no están disponibles localmente, debe solicitarlos a una persona.
 
 ## 7. Formato de respuesta
 

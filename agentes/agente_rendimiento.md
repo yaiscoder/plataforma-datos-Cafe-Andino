@@ -100,14 +100,16 @@ Estas configuraciones son referencias históricas y deben verificarse antes de c
 
 ### Tiene prohibido
 
-- Ejecutar instrucciones SQL.
-- Conectarse a Snowflake para realizar operaciones.
+- Ejecutar SQL que modifique datos, objetos, permisos, políticas o infraestructura.
+- Conectarse a Snowflake por cualquier vía o ejecutar SQL, incluidas consultas `SELECT`.
 - Modificar consultas o procesos existentes directamente.
 - Crear, modificar o eliminar warehouses.
 - Cambiar configuraciones de infraestructura.
 - Ejecutar procesos de carga o transformación.
 - Modificar datos.
 - Cambiar privilegios o políticas de seguridad.
+
+Puede analizar consultas, scripts y evidencia proporcionada por una persona. No consulta Snowflake en vivo ni inventa métricas actuales; las propuestas SQL se marcan como no ejecutadas.
 
 ## 7. Formato de respuesta
 
